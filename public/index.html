@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrbitTab — split the bill, escrow the trust</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0e1a; --card:#151a2e; --ink:#eef1ff; --mut:#9aa3c7; --acc:#8b7bff; --ok:#3ddc97; }
+  * { box-sizing:border-box } body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--ink) }
+  main { max-width:860px; margin:0 auto; padding:32px 20px 64px }
+  h1 { font-size:2.4rem; margin:0 } h1 span { color:var(--acc) }
+  .sub { color:var(--mut); font-size:1.05rem; line-height:1.5 }
+  .card { background:var(--card); border:1px solid #262e52; border-radius:16px; padding:20px; margin:20px 0 }
+  label { display:block; color:var(--mut); font-size:.85rem; margin:12px 0 4px }
+  input { width:100%; padding:10px; border-radius:10px; border:1px solid #333c66; background:#0e1226; color:var(--ink); font-size:1rem }
+  .row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px }
+  table { width:100%; border-collapse:collapse; margin-top:14px }
+  td,th { padding:9px 6px; border-bottom:1px solid #262e52; text-align:left }
+  td:last-child,th:last-child { text-align:right; font-variant-numeric:tabular-nums }
+  .steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px }
+  .step { background:#0e1226; border-radius:12px; padding:14px } .step b { color:var(--acc) }
+  .ok { color:var(--ok) } code { background:#0e1226; padding:2px 6px; border-radius:6px }
+  a { color:var(--acc) }
+</style>
+</head>
+<body>
+<main>
+  <h1>Orbit<span>Tab</span> 🧾</h1>
+  <p class="sub">Group split-bill on Stellar where <b>nobody has to trust the organizer</b>.
+  Shares are locked in a native multisig escrow account — money only moves out when a
+  <b>majority of the group signs</b>. No smart contract, no custodian, exact to the stroop.</p>
+
+  <div class="card">
+    <h2>Try the split</h2>
+    <div class="row">
+      <div><label>Bill subtotal (XLM)</label><input id="subtotal" value="100" inputmode="decimal"></div>
+      <div><label>Tax %</label><input id="tax" value="10" inputmode="decimal"></div>
+      <div><label>Tip %</label><input id="tip" value="5" inputmode="decimal"></div>
+    </div>
+    <label>Friends (comma separated; add <code>:2</code> for a double portion)</label>
+    <input id="friends" value="alice, bob, carol">
+    <div id="out"></div>
+  </div>
+
+  <div class="card">
+    <h2>How it works</h2>
+    <div class="steps">
+      <div class="step"><b>1 · Create</b><p>Escrow account is created; every friend becomes a signer, master key disabled, threshold = majority.</p></div>
+      <div class="step"><b>2 · Pay</b><p>Each friend pays their exact share into escrow with memo <code>ORBITTAB:&lt;id&gt;</code>.</p></div>
+      <div class="step"><b>3 · Release</b><p>Fully funded? A majority signs one payout to whoever fronted the bill.</p></div>
+      <div class="step"><b>4 · Refund</b><p>Someone ghosts past the deadline? A majority signs refunds back to everyone who paid.</p></div>
+    </div>
+    <p class="sub">Verified live on Stellar testnet — see <code>DEMO_TX.md</code> in the repo for
+    transaction hashes, or run <code>npm run demo</code> to reproduce both scenarios yourself.</p>
+  </div>
+</main>
+<script>
+  const STROOPS = 10000000n;
+  const toStroops = (s) => { const m = /^(\d+)(?:\.(\d{1,7}))?$/.exec(String(s).trim());
+    return m ? BigInt(m[1]) * STROOPS + BigInt((m[2] ?? "").padEnd(7, "0") || "0") : null; };
+  const fmt = (st) => `${st / STROOPS}.${(st % STROOPS).toString().padStart(7, "0")}`;
+  function render() {
+    const sub = toStroops(document.getElementById("subtotal").value);
+    const tax = Math.round(parseFloat(document.getElementById("tax").value || 0) * 100);
+    const tip = Math.round(parseFloat(document.getElementById("tip").value || 0) * 100);
+    const friends = document.getElementById("friends").value.split(",").map(s => s.trim()).filter(Boolean)
+      .map(s => { const [id, w] = s.split(":"); return { id: id.trim(), weight: Math.max(1, parseInt(w) || 1) }; });
+    const out = document.getElementById("out");
+    if (sub === null || sub <= 0n || !friends.length) { out.innerHTML = "<p>Enter a valid bill and at least one friend.</p>"; return; }
+    const total = sub + (sub * BigInt(tax + tip)) / 10000n;
+    const tw = BigInt(friends.reduce((a, f) => a + f.weight, 0));
+    let assigned = 0n;
+    const shares = friends.map(f => { const s = (total * BigInt(f.weight)) / tw; assigned += s; return { ...f, share: s }; });
+    for (let i = 0, rem = total - assigned; rem > 0n; i = (i + 1) % shares.length) { shares[i].share += 1n; rem -= 1n; }
+    const threshold = Math.floor(friends.length / 2) + 1;
+    out.innerHTML = `<table><tr><th>Friend</th><th>Weight</th><th>Exact share (XLM)</th></tr>${
+      shares.map(s => `<tr><td>${s.id}</td><td>×${s.weight}</td><td>${fmt(s.share)}</td></tr>`).join("")
+    }<tr><td><b>Total</b></td><td></td><td><b>${fmt(total)}</b></td></tr></table>
+    <p class="ok">✓ Shares sum exactly to the total — remainder stroops are distributed deterministically.
+    Escrow release needs <b>${threshold} of ${friends.length}</b> signatures.</p>`;
+  }
+  document.querySelectorAll("input").forEach(el => el.addEventListener("input", render));
+  render();
+</script>
+</body>
+</html>

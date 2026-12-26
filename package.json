@@ -1,0 +1,22 @@
+{
+  "name": "orbittab",
+  "version": "0.1.0",
+  "description": "OrbitTab - group split-bill escrow on Stellar (majority-release multisig, no smart contract)",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "test"
+  },
+  "scripts": {
+    "test": "node --test",
+    "demo": "node scripts/demo-testnet.mjs",
+    "start": "node scripts/serve.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
+  },
+  "type": "module"
+}
